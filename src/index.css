@@ -119,3 +119,12 @@
   animation: shineSweep 3.2s ease-in-out infinite;
   will-change: transform, opacity;
 }
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

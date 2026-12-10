@@ -1,22 +1,22 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useState, useRef } from "react";
 import {
-  CalendarPlus,
   ChevronLeft,
   ChevronRight,
-  ExternalLink,
-  Navigation,
-  Sparkles,
+  Send,
+  Wand2,
+  Heart,
   Volume2,
-  VolumeX,
-  X,
-  Check,
-  Minus,
-  Plus,
+  Pause,
 } from "lucide-react";
-import OpeningCard from "./components/OpeningCard";
-import FloatingFlowers from "./components/FloatingFlowers";
-import { INVITATION_DATA } from "./data/invitationData";
+import {
+  WEDDING_INFO,
+  GALLERY_IMAGES,
+  INITIAL_WISHES,
+} from "./data/weddingData";
+import RsvpModal from "./components/RsvpModal";
+import WishesModal from "./components/WishesModal";
 
+// November 2026 starts on Sunday (index 6 in Mo-Su grid)
 const NOVEMBER_2026_DAYS = [
   null, null, null, null, null, null, 1,
   2, 3, 4, 5, 6, 7, 8,
@@ -26,666 +26,429 @@ const NOVEMBER_2026_DAYS = [
   30, null, null, null, null, null, null,
 ];
 
-const GALLERY_SLIDES = [
-  {
-    title: "Sunset Walk",
-    caption: "By the shore together",
-    bg: "from-[#f5cfa0] via-[#f7b28a] to-[#c48b7e]",
-  },
-  {
-    title: "Hand in Hand",
-    caption: "Warm breeze & golden light",
-    bg: "from-[#d8e8f5] via-[#f5d3b0] to-[#c9967a]",
-  },
-];
-
-const RELATIONS = ["All", "A friend", "A brother or sister", "A colleague"];
-const CATEGORIES = ["All", "Short", "Heartfelt", "Formal", "Religious"];
-
 export default function App() {
-  const [isOpened, setIsOpened] = useState(false);
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [isRsvpOpen, setIsRsvpOpen] = useState(false);
+  const [isWishesModalOpen, setIsWishesModalOpen] = useState(false);
 
-  const initialGuest =
-    new URLSearchParams(window.location.search).get("to") ||
-    INVITATION_DATA.defaultGuestName;
+  // Guestbook state
+  const [guestName, setGuestName] = useState(WEDDING_INFO.guestName);
+  const [wishText, setWishText] = useState("");
+  const [wishes, setWishes] = useState(INITIAL_WISHES);
+  const [wishSaved, setWishSaved] = useState(false);
 
-  // Gallery & music state
-  const [slideIndex, setSlideIndex] = useState(0);
-  const [musicOn, setMusicOn] = useState(false);
+  // Music toggle (add an mp3 file to public/music.mp3 to enable audio)
+  const [isPlaying, setIsPlaying] = useState(false);
   const audioRef = useRef(null);
 
-  useEffect(() => {
+  const toggleMusic = () => {
     if (!audioRef.current) return;
-    if (musicOn) {
-      audioRef.current.play().catch(() => {});
-    } else {
+    if (isPlaying) {
       audioRef.current.pause();
+    } else {
+      audioRef.current.play().catch(() => {});
     }
-  }, [musicOn]);
-
-  // RSVP modal state
-  const [rsvpOpen, setRsvpOpen] = useState(false);
-  const [rsvpName, setRsvpName] = useState(initialGuest);
-  const [attending, setAttending] = useState(true);
-  const [guestCount, setGuestCount] = useState(1);
-  const [rsvpNote, setRsvpNote] = useState("");
-  const [rsvpSubmitted, setRsvpSubmitted] = useState(false);
-
-  // Guestbook & suggested wishes modal state
-  const [wishName, setWishName] = useState(initialGuest);
-  const [wishText, setWishText] = useState("");
-  const [wishSavedBanner, setWishSavedBanner] = useState(false);
-  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
-  const [selectedRelation, setSelectedRelation] = useState("All");
-  const [selectedCategory, setSelectedCategory] = useState("All");
-  const [wishes, setWishes] = useState([
-    {
-      id: "seed-1",
-      name: "Nawani ❤️",
-      date: "11/24/2026, 7:37:52 AM",
-      text: "Wishing you the most magical wedding day tomorrow, Prabuddhi & Tharindu! Even though I can't make it, I'll come see you two as soon as possible. May your life together always be filled with love, joy, and happiness.",
-    },
-  ]);
-
-  if (!isOpened) {
-    return (
-      <OpeningCard
-        groomName={INVITATION_DATA.groomShort}
-        brideName={INVITATION_DATA.brideShort}
-        dateLabel={INVITATION_DATA.dateLabel}
-        guestName={initialGuest}
-        welcomeMessage={INVITATION_DATA.welcomeMessage}
-        onOpen={() => setIsOpened(true)}
-      />
-    );
-  }
-
-  const handleRsvpConfirm = (e) => {
-    e.preventDefault();
-    setRsvpSubmitted(true);
+    setIsPlaying(!isPlaying);
   };
+
+  const prevSlide = () =>
+    setActiveSlide((i) => (i === 0 ? GALLERY_IMAGES.length - 1 : i - 1));
+  const nextSlide = () =>
+    setActiveSlide((i) => (i === GALLERY_IMAGES.length - 1 ? 0 : i + 1));
 
   const handleSendWish = (e) => {
     e.preventDefault();
-    if (!wishName.trim() || !wishText.trim()) return;
-    const nowLabel = new Date().toLocaleString("en-US");
-    setWishes((prev) => [
-      {
-        id: Date.now(),
-        name: wishName.trim(),
-        date: nowLabel,
-        text: wishText.trim(),
-      },
-      ...prev,
-    ]);
+    if (!guestName.trim() || !wishText.trim()) return;
+    const newWish = {
+      id: Date.now(),
+      name: guestName.trim(),
+      date: new Date().toLocaleString("en-US"),
+      message: wishText.trim(),
+    };
+    setWishes([newWish, ...wishes]);
     setWishText("");
-    setWishSavedBanner(true);
+    setWishSaved(true);
+    setTimeout(() => setWishSaved(false), 4000);
   };
 
-  const filteredWishes = INVITATION_DATA.suggestedWishes.filter((item) => {
-    const matchRel =
-      selectedRelation === "All" || item.relations.includes(selectedRelation);
-    const matchCat =
-      selectedCategory === "All" || item.categories.includes(selectedCategory);
-    return matchRel && matchCat;
-  });
-
-  const activeSlide = GALLERY_SLIDES[slideIndex];
+  const handleAddToCalendar = () => {
+    const url =
+      "https://calendar.google.com/calendar/render?action=TEMPLATE" +
+      "&text=Tharindu+%26+Prabuddhi+Wedding+Reception" +
+      "&dates=20261127T033000Z/20261127T093000Z" +
+      "&location=Vinrich+Lake+Resort+Piliyandala";
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
 
   return (
-    <div className="min-h-screen w-full bg-[#8e6044] py-4 px-2 sm:px-4 relative overflow-hidden">
-      <FloatingFlowers />
+    <div
+      className="min-h-screen bg-[#FAF5EE] text-[#4A3B32]"
+      style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
+    >
+      {/* Optional background audio */}
+      <audio ref={audioRef} src="/music.mp3" loop />
 
-      <main className="max-w-3xl mx-auto bg-[#fbf5ee] text-[#5c3923] rounded-md shadow-2xl overflow-hidden border border-[#ead9c6] divide-y divide-[#efe2d3] relative z-20">
-        {/* 1. Ceremony Info & Announcement */}
-        <section className="px-6 py-12 text-center bg-gradient-to-b from-[#fdf8f2] to-[#fbf3e8]">
-          <p className="text-xs tracking-[0.25em] uppercase text-[#8b6247]">
-            CEREMONY INFO
-          </p>
-          <p className="font-serif italic text-4xl sm:text-5xl text-[#7a4b2e] my-3">
-            Fonseka
-          </p>
+      <main className="mx-auto max-w-[640px] px-5 py-12 text-center">
+        {/* 1. CEREMONY INFO & PARENTS */}
+        <section className="space-y-8">
+          <div>
+            <p className="text-xs tracking-[0.25em] text-[#8C6248]">
+              CEREMONY INFO
+            </p>
+            <h1
+              className="mt-2 text-5xl text-[#8C6248]"
+              style={{ fontFamily: "'Great Vibes', cursive" }}
+            >
+              Fonseka
+            </h1>
+          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 max-w-xl mx-auto mt-6 text-xs text-[#73523d]">
-            <div>
-              <p className="italic text-[#8b6247] mb-1">
-                {INVITATION_DATA.parentsLeft.title}
-              </p>
-              {INVITATION_DATA.parentsLeft.parents.map((p) => (
-                <p key={p} className="font-medium text-[#5c3923] leading-5">
-                  {p}
+          <div className="grid grid-cols-1 gap-8 pt-2 sm:grid-cols-2">
+            <div className="space-y-1">
+              <p className="text-xs text-[#8A796D]">Mr. &amp; Mrs.</p>
+              {WEDDING_INFO.groomParents.names.map((n) => (
+                <p key={n} className="text-lg font-medium text-[#5A4638]">
+                  {n}
                 </p>
               ))}
-              <p className="text-[11px] text-[#8b6247] mt-1">
-                {INVITATION_DATA.parentsLeft.address}
+              <p className="pt-1 text-xs leading-relaxed text-[#8A796D]">
+                {WEDDING_INFO.groomParents.address}
               </p>
             </div>
 
-            <div>
-              <p className="italic text-[#8b6247] mb-1">
-                {INVITATION_DATA.parentsRight.title}
-              </p>
-              {INVITATION_DATA.parentsRight.parents.map((p) => (
-                <p key={p} className="font-medium text-[#5c3923] leading-5">
-                  {p}
+            <div className="space-y-1">
+              <p className="text-xs text-[#8A796D]">Mr. &amp; Mrs.</p>
+              {WEDDING_INFO.brideParents.names.map((n) => (
+                <p key={n} className="text-lg font-medium text-[#5A4638]">
+                  {n}
                 </p>
               ))}
-              <p className="text-[11px] text-[#8b6247] mt-1">
-                {INVITATION_DATA.parentsRight.address}
+              <p className="pt-1 text-xs leading-relaxed text-[#8A796D]">
+                {WEDDING_INFO.brideParents.address}
               </p>
             </div>
           </div>
 
-          <div className="mt-10">
-            <p className="text-xs tracking-[0.2em] uppercase text-[#8b6247]">
-              WE JOYFULLY ANNOUNCE
-            </p>
-            <p className="text-xs tracking-[0.2em] uppercase text-[#8b6247] mt-1">
-              THE WEDDING OF OUR CHILDREN
-            </p>
+          <p className="pt-4 text-xs tracking-[0.2em] text-[#8C6248]">
+            WE JOYFULLY ANNOUNCE
+            <br />
+            THE WEDDING OF OUR CHILDREN
+          </p>
 
-            <h2 className="font-serif text-2xl sm:text-3xl text-[#5c3923] mt-7">
-              {INVITATION_DATA.groomFull}
-            </h2>
-            <p className="text-[10px] tracking-[0.25em] uppercase text-[#9a7258] mt-1">
-              GROOM
-            </p>
+          <div className="space-y-3 pt-2">
+            <div>
+              <h2 className="text-2xl font-medium text-[#4A3B32] sm:text-3xl">
+                {WEDDING_INFO.groom}
+              </h2>
+              <p className="mt-1 text-[11px] tracking-[0.2em] text-[#8A796D]">
+                GROOM
+              </p>
+            </div>
 
-            <p className="font-serif text-lg text-[#8b6247] my-4">&amp;</p>
+            <p className="text-3xl text-[#8C6248]">&amp;</p>
 
-            <h2 className="font-serif text-2xl sm:text-3xl text-[#5c3923]">
-              {INVITATION_DATA.brideFull}
-            </h2>
-            <p className="text-[10px] tracking-[0.25em] uppercase text-[#9a7258] mt-1">
-              BRIDE
-            </p>
+            <div>
+              <h2 className="text-2xl font-medium text-[#4A3B32] sm:text-3xl">
+                {WEDDING_INFO.bride}
+              </h2>
+              <p className="mt-1 text-[11px] tracking-[0.2em] text-[#8A796D]">
+                BRIDE
+              </p>
+            </div>
           </div>
         </section>
 
-        {/* 2. Photo Gallery */}
-        <section className="px-6 py-12 text-center bg-[#fbf5ee]">
-          <h3 className="font-serif text-2xl text-[#6b462e] mb-7">
+        {/* 2. PHOTO GALLERY CAROUSEL */}
+        <section className="mt-20">
+          <p className="mb-8 text-sm tracking-[0.15em] text-[#8A796D]">
             Photo Gallery
-          </h3>
+          </p>
 
-          <div className="relative max-w-md mx-auto flex items-center justify-center">
+          <div className="relative flex items-center justify-center py-4">
             <button
-              type="button"
-              onClick={() =>
-                setSlideIndex((i) =>
-                  i === 0 ? GALLERY_SLIDES.length - 1 : i - 1
-                )
-              }
+              onClick={prevSlide}
               aria-label="Previous photo"
-              className="w-9 h-9 rounded-full bg-white/90 hover:bg-white shadow border border-[#e6d5c3] flex items-center justify-center text-[#5c3923] mr-3 cursor-pointer shrink-0"
+              className="z-20 flex h-9 w-9 items-center justify-center rounded-full bg-white/80 text-stone-500 shadow hover:bg-white"
             >
-              <ChevronLeft className="w-4 h-4" />
+              <ChevronLeft className="h-5 w-5" />
             </button>
 
-            <div
-              className={`w-64 sm:w-72 h-80 sm:h-96 rounded-2xl shadow-xl bg-gradient-to-b ${activeSlide.bg} p-5 flex flex-col justify-end text-white border-4 border-white`}
-            >
-              <div className="bg-black/25 backdrop-blur-[2px] rounded-xl p-3">
-                <p className="font-serif text-lg">{activeSlide.title}</p>
-                <p className="text-xs text-white/90">{activeSlide.caption}</p>
-              </div>
+            <div className="relative mx-4 h-[340px] w-[230px] sm:h-[380px] sm:w-[260px]">
+              {GALLERY_IMAGES.map((src, idx) => {
+                const offset =
+                  (idx - activeSlide + GALLERY_IMAGES.length) %
+                  GALLERY_IMAGES.length;
+
+                let styleClass = "opacity-0 scale-75 pointer-events-none";
+                if (offset === 0) {
+                  styleClass = "z-10 opacity-100 scale-100 translate-x-0";
+                } else if (offset === 1) {
+                  styleClass =
+                    "z-0 opacity-60 scale-90 translate-x-10 sm:translate-x-14";
+                } else if (offset === GALLERY_IMAGES.length - 1) {
+                  styleClass =
+                    "z-0 opacity-60 scale-90 -translate-x-10 sm:-translate-x-14";
+                }
+
+                return (
+                  <img
+                    key={idx}
+                    src={src}
+                    alt={`Couple gallery ${idx + 1}`}
+                    className={`absolute inset-0 h-full w-full rounded-2xl object-cover shadow-lg transition-all duration-500 ${styleClass}`}
+                  />
+                );
+              })}
             </div>
 
             <button
-              type="button"
-              onClick={() =>
-                setSlideIndex((i) => (i + 1) % GALLERY_SLIDES.length)
-              }
+              onClick={nextSlide}
               aria-label="Next photo"
-              className="w-9 h-9 rounded-full bg-white/90 hover:bg-white shadow border border-[#e6d5c3] flex items-center justify-center text-[#5c3923] ml-3 cursor-pointer shrink-0"
+              className="z-20 flex h-9 w-9 items-center justify-center rounded-full bg-white/80 text-stone-500 shadow hover:bg-white"
             >
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="h-5 w-5" />
             </button>
           </div>
         </section>
 
-        {/* 3. Reception Info & Calendar */}
-        <section className="px-6 py-12 text-center bg-[#fbf5ee]">
-          <p className="text-xs tracking-[0.22em] uppercase text-[#8b6247]">
-            RECEPTION INFO
-          </p>
-          <p className="text-[11px] tracking-[0.18em] uppercase text-[#9a7258] mt-1">
-            THE RECEPTION WILL TAKE PLACE AT:
-          </p>
-
-          <p className="font-serif text-2xl text-[#5c3923] mt-4">
-            {INVITATION_DATA.timeLabel}
-          </p>
-
-          <div className="mt-4 inline-flex items-center gap-4 text-xs tracking-[0.18em] uppercase text-[#7a5842]">
-            <span>FRIDAY</span>
-            <span className="font-serif text-2xl text-[#5c3923] px-2 border-x border-[#dcc7b2]">
-              27
-            </span>
-            <span>NOVEMBER</span>
+        {/* 3. RECEPTION INFO & CALENDAR */}
+        <section className="mt-20 space-y-6">
+          <div className="space-y-2">
+            <h3 className="text-xl tracking-[0.2em] text-[#8C6248]">
+              RECEPTION INFO
+            </h3>
+            <p className="text-xs tracking-[0.15em] text-[#8A796D]">
+              THE RECEPTION WILL TAKE PLACE AT:
+            </p>
+            <p className="pt-2 text-2xl font-medium text-[#5A4638]">
+              {WEDDING_INFO.reception.time}
+            </p>
           </div>
-          <p className="text-xs tracking-[0.2em] text-[#8b6247] mt-1">2026</p>
 
-          {/* November 2026 Calendar Grid */}
-          <div className="max-w-xs mx-auto mt-6 bg-[#f7efe4] border border-[#e8d7c5] rounded-xl p-4">
-            <p className="font-serif text-sm text-[#5c3923] mb-3">
+          <div className="flex items-center justify-center gap-6 py-2 text-[#5A4638]">
+            <span className="text-xs tracking-[0.2em] text-[#8A796D]">
+              {WEDDING_INFO.reception.day}
+            </span>
+            <span className="border-x border-[#D8C9B8] px-6 text-4xl font-normal">
+              {WEDDING_INFO.reception.date}
+            </span>
+            <span className="text-xs tracking-[0.2em] text-[#8A796D]">
+              {WEDDING_INFO.reception.month}
+            </span>
+          </div>
+          <p className="text-xl text-[#5A4638]">{WEDDING_INFO.reception.year}</p>
+
+          {/* November 2026 Calendar Card */}
+          <div className="mx-auto mt-6 max-w-xs rounded-2xl border border-[#EDE4D8] bg-white/70 p-6 shadow-sm">
+            <p className="mb-4 text-sm font-medium text-[#5A4638]">
               November 2026
             </p>
-            <div className="grid grid-cols-7 gap-1 text-[11px] text-[#8b6247] mb-2">
+            <div className="grid grid-cols-7 gap-y-3 text-xs text-[#8A796D]">
               {["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((d) => (
-                <span key={d}>{d}</span>
+                <div key={d} className="font-medium">
+                  {d}
+                </div>
               ))}
-            </div>
-            <div className="grid grid-cols-7 gap-1 text-xs">
               {NOVEMBER_2026_DAYS.map((day, idx) => (
                 <div
                   key={idx}
-                  className={`h-7 flex items-center justify-center rounded-full ${
-                    day === 27
-                      ? "bg-[#b46a52] text-white font-semibold"
-                      : "text-[#6b462e]"
-                  }`}
+                  className="relative flex h-7 items-center justify-center text-[#5A4638]"
                 >
-                  {day || ""}
+                  {day === 27 ? (
+                    <span className="relative flex items-center justify-center">
+                      <Heart className="h-7 w-7 fill-[#8C6248] text-[#8C6248]" />
+                      <span className="absolute text-[10px] font-semibold text-white">
+                        27
+                      </span>
+                    </span>
+                  ) : (
+                    day || ""
+                  )}
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="mt-6 flex flex-col items-center gap-3">
-            <a
-              href="https://calendar.google.com/calendar/render?action=TEMPLATE&text=Tharindu+%26+Prabuddhi+Wedding&dates=20261127T033000Z/20261127T083000Z&location=Vinnrich+Lake+Resort+Piliyandala"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 text-xs text-[#7a4b2e] hover:underline"
+          <div className="flex flex-col items-center gap-4 pt-3">
+            <button
+              onClick={handleAddToCalendar}
+              className="text-sm text-[#8A796D] underline-offset-4 hover:text-[#8C6248] hover:underline"
             >
-              <CalendarPlus className="w-3.5 h-3.5" />
               Add to Calendar
-            </a>
+            </button>
 
             <button
-              type="button"
-              onClick={() => {
-                setRsvpSubmitted(false);
-                setRsvpOpen(true);
-              }}
-              className="px-7 py-2.5 rounded-lg bg-[#7a4b2e] hover:bg-[#623a22] text-white text-xs font-semibold tracking-[0.14em] uppercase shadow cursor-pointer"
+              onClick={() => setIsRsvpOpen(true)}
+              className="rounded-lg bg-[#8C6248] px-8 py-3 font-sans text-xs font-medium tracking-[0.15em] text-white shadow-sm transition hover:bg-[#734F39]"
             >
               CONFIRM ATTENDANCE
             </button>
           </div>
         </section>
 
-        {/* 4. Wedding Reception Venue */}
-        <section className="px-6 py-12 text-center bg-[#fbf5ee]">
-          <p className="text-xs tracking-[0.22em] uppercase text-[#8b6247]">
+        {/* 4. VENUE & MAP */}
+        <section className="mt-24 space-y-4">
+          <h3 className="text-xl tracking-[0.2em] text-[#8C6248]">
             WEDDING RECEPTION VENUE
-          </p>
-          <p className="text-sm text-[#6b462e] mt-1 mb-6">
-            {INVITATION_DATA.venueName}
-          </p>
+          </h3>
+          <p className="text-sm text-[#8A796D]">{WEDDING_INFO.venue.name}</p>
 
-          <div className="max-w-xl mx-auto rounded-xl overflow-hidden border border-[#e2d0bc] shadow-sm bg-white">
+          <div className="overflow-hidden rounded-2xl border border-[#EDE4D8] shadow-sm">
             <iframe
-              title="Vinnrich Lake Resort Map"
-              src={INVITATION_DATA.mapsEmbedUrl}
-              className="w-full h-64 border-0"
+              title="Wedding Venue Map"
+              src={WEDDING_INFO.venue.mapsEmbedUrl}
+              className="h-72 w-full border-0"
               loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
             />
           </div>
 
-          <div className="mt-4 flex items-center justify-center gap-5 text-xs">
-            <a
-              href={INVITATION_DATA.openMapsUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-[#7a4b2e] hover:underline"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              Open in Maps
-            </a>
-            <a
-              href={INVITATION_DATA.directionsUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-[#7a4b2e] hover:underline"
-            >
-              <Navigation className="w-3.5 h-3.5" />
-              Get directions
-            </a>
-          </div>
+          <a
+            href={WEDDING_INFO.venue.directionsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 pt-2 text-sm text-[#8C6248] hover:underline"
+          >
+            <Send className="h-3.5 w-3.5" />
+            Get directions
+          </a>
         </section>
 
-        {/* 5. Wedding Day Schedule */}
-        <section className="px-6 py-12 text-center bg-[#fbf5ee]">
-          <p className="text-xs tracking-[0.22em] uppercase text-[#8b6247] mb-7">
+        {/* 5. WEDDING DAY SCHEDULE */}
+        <section className="mt-24">
+          <h3 className="mb-10 text-xl tracking-[0.2em] text-[#8C6248]">
             WEDDING DAY SCHEDULE
-          </p>
+          </h3>
 
-          <div className="max-w-sm mx-auto space-y-5">
-            {INVITATION_DATA.schedule.map((item, idx) => (
+          <div className="relative mx-auto max-w-xs space-y-10">
+            {/* Vertical center line */}
+            <div className="absolute left-1/2 top-2 bottom-2 w-px -translate-x-1/2 bg-[#D8C9B8]" />
+
+            {WEDDING_INFO.schedule.map((item, idx) => (
               <div
-                key={item.time}
-                className="grid grid-cols-[1fr_24px_1fr] items-center text-left"
+                key={idx}
+                className="relative grid grid-cols-2 items-center gap-8"
               >
-                <span className="text-right pr-3 text-xs font-medium text-[#7a4b2e]">
+                <span className="text-right text-sm text-[#8A796D]">
                   {item.time}
                 </span>
-                <div className="flex flex-col items-center">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#7a4b2e]" />
-                  {idx < INVITATION_DATA.schedule.length - 1 && (
-                    <span className="w-[1px] h-8 bg-[#d5beaa] mt-1" />
-                  )}
-                </div>
-                <span className="pl-3 text-xs text-[#5c3923]">{item.title}</span>
+                <span className="absolute left-1/2 h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-[#8C6248]" />
+                <span className="text-left text-base text-[#5A4638]">
+                  {item.title}
+                </span>
               </div>
             ))}
           </div>
         </section>
 
-        {/* 6. Guestbook */}
-        <section className="px-6 py-12 bg-[#fbf5ee]">
-          <p className="text-xs tracking-[0.22em] uppercase text-[#8b6247] text-center mb-6">
+        {/* 6. GUESTBOOK */}
+        <section className="mt-24 text-left">
+          <h3 className="mb-8 text-center text-xl tracking-[0.2em] text-[#8C6248]">
             GUESTBOOK
-          </p>
+          </h3>
 
           <form
             onSubmit={handleSendWish}
-            className="max-w-xl mx-auto bg-[#f7efe4] border border-[#e7d6c3] rounded-xl p-5 space-y-3"
+            className="rounded-2xl border border-[#EDE4D8] bg-white p-5 shadow-sm font-sans"
           >
             <input
               type="text"
-              value={wishName}
-              onChange={(e) => setWishName(e.target.value)}
+              value={guestName}
+              onChange={(e) => setGuestName(e.target.value)}
               placeholder="Your name"
-              className="w-full bg-white border border-[#e2d0bc] rounded-lg px-3.5 py-2.5 text-sm text-[#5c3923] focus:outline-none focus:border-[#7a4b2e]"
+              required
+              className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm text-stone-800 focus:border-[#8C6248] focus:outline-none"
             />
 
             <textarea
-              rows={3}
+              rows={4}
               value={wishText}
               onChange={(e) => setWishText(e.target.value)}
-              placeholder="Enter your wishes..."
-              className="w-full bg-white border border-[#e2d0bc] rounded-lg px-3.5 py-2.5 text-sm text-[#5c3923] focus:outline-none focus:border-[#7a4b2e]"
+              placeholder="Enter your wishes*"
+              required
+              className="mt-3 w-full resize-none rounded-xl border border-stone-200 p-3.5 text-sm text-stone-800 focus:border-[#8C6248] focus:outline-none"
             />
 
-            <div className="flex items-center justify-between pt-1">
+            <div className="mt-3 flex items-center justify-between">
               <button
                 type="button"
-                onClick={() => setSuggestionsOpen(true)}
-                aria-label="Suggested wishes"
-                className="w-9 h-9 rounded-lg bg-white hover:bg-[#efe3d4] border border-[#dec8b0] text-[#7a4b2e] flex items-center justify-center cursor-pointer"
+                onClick={() => setIsWishesModalOpen(true)}
+                title="Suggested wishes for you"
+                className="flex h-9 w-9 items-center justify-center rounded-lg bg-rose-50 text-rose-500 transition hover:bg-rose-100"
               >
-                <Sparkles className="w-4 h-4" />
+                <Wand2 className="h-4 w-4" />
               </button>
 
               <button
                 type="submit"
-                className="px-5 py-2 rounded-lg bg-[#7a4b2e] hover:bg-[#623a22] text-white text-xs font-semibold tracking-[0.12em] uppercase cursor-pointer"
+                className="rounded-lg bg-[#8C6248] px-6 py-2.5 text-xs font-medium tracking-[0.12em] text-white transition hover:bg-[#734F39]"
               >
                 SEND WISHES
               </button>
             </div>
           </form>
 
-          {wishSavedBanner && (
-            <div className="max-w-xl mx-auto mt-3 py-2 px-4 rounded-lg bg-[#f2e5d7] text-[#5c3923] text-xs text-center border border-[#e5d2be]">
+          {wishSaved && (
+            <div className="mt-4 rounded-xl bg-[#EFE6DC] py-3 text-center font-sans text-xs text-[#6B4E3B]">
               Thank you! Your wish has been saved.
             </div>
           )}
 
-          <div className="max-w-xl mx-auto mt-6 space-y-3">
+          {/* Wishes List */}
+          <div className="mt-6 space-y-4">
             {wishes.map((w) => (
               <div
                 key={w.id}
-                className="bg-white border border-[#efe2d3] rounded-xl p-4"
+                className="rounded-xl border border-[#EFE6DC] bg-white/60 p-5"
               >
-                <div className="flex items-center justify-between text-[11px] text-[#8b6247] mb-1">
-                  <span className="font-semibold text-[#5c3923]">{w.name}</span>
-                  <span>{w.date}</span>
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="text-sm font-semibold text-[#5A4638]">
+                    {w.name}
+                  </p>
+                  <span className="font-sans text-[11px] text-[#A39386]">
+                    {w.date}
+                  </span>
                 </div>
-                <p className="text-xs sm:text-sm text-[#6b462e] leading-relaxed">
-                  {w.text}
+                <p className="mt-2 text-sm leading-relaxed text-[#6E5C4F]">
+                  {w.message}
                 </p>
               </div>
             ))}
           </div>
         </section>
+
+        {/* FOOTER */}
+        <footer className="mt-20 border-t border-[#EDE4D8] pt-10 pb-6 text-center">
+          <p className="text-base text-[#8C6248]">
+            Your presence would be the greatest gift we could receive!
+          </p>
+        </footer>
       </main>
 
-      <audio ref={audioRef} src="/wedding-music.mp3" loop preload="none" />
-
-      {/* Floating Audio Toggle (Bottom-Right like Video) */}
+      {/* FLOATING MUSIC BUTTON */}
       <button
-        type="button"
-        onClick={() => setMusicOn((m) => !m)}
-        aria-label="Toggle background music"
-        className="fixed bottom-5 right-5 z-40 w-11 h-11 rounded-full bg-[#7a4b2e] hover:bg-[#623a22] text-white shadow-lg flex items-center justify-center cursor-pointer"
+        onClick={toggleMusic}
+        aria-label={isPlaying ? "Pause music" : "Play music"}
+        className="fixed right-5 bottom-5 z-40 flex h-11 w-11 items-center justify-center rounded-full bg-[#8C6248] text-white shadow-lg transition hover:bg-[#734F39]"
       >
-        {musicOn ? (
-          <Volume2 className="w-5 h-5" />
+        {isPlaying ? (
+          <Pause className="h-4 w-4" />
         ) : (
-          <VolumeX className="w-5 h-5" />
+          <Volume2 className="h-4 w-4" />
         )}
       </button>
 
-      {/* Confirm Attendance Modal */}
-      {rsvpOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 relative shadow-2xl">
-            <button
-              type="button"
-              onClick={() => setRsvpOpen(false)}
-              aria-label="Close RSVP modal"
-              className="absolute top-4 right-4 text-gray-400 hover:text-gray-700 cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            {rsvpSubmitted ? (
-              <div className="text-center py-6">
-                <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-3">
-                  <Check className="w-6 h-6" />
-                </div>
-                <h3 className="text-xl font-semibold text-gray-900">
-                  Thank you!
-                </h3>
-                <p className="text-xs text-gray-500 mt-2">
-                  We have received your confirmation. We look forward to seeing
-                  you on our special day!
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setRsvpOpen(false)}
-                  className="mt-6 px-6 py-2 rounded-lg bg-[#7a4b2e] text-white text-xs font-medium cursor-pointer"
-                >
-                  Close
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleRsvpConfirm} className="space-y-4">
-                <div>
-                  <h3 className="text-lg font-semibold text-gray-900">
-                    Confirm your attendance
-                  </h3>
-                  <p className="text-xs text-gray-500 mt-1">
-                    Your presence would be an honor. Please RSVP so we can
-                    prepare the warmest welcome for you.
-                  </p>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">
-                    Your name
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={rsvpName}
-                    onChange={(e) => setRsvpName(e.target.value)}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
-                  />
-                </div>
-
-                <div>
-                  <p className="text-xs font-medium text-gray-700 mb-2">
-                    Will you attend?
-                  </p>
-                  <div className="space-y-2">
-                    <button
-                      type="button"
-                      onClick={() => setAttending(true)}
-                      className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-lg border text-xs font-medium cursor-pointer ${
-                        attending
-                          ? "border-emerald-600 bg-emerald-50 text-emerald-900"
-                          : "border-gray-200 text-gray-600"
-                      }`}
-                    >
-                      <Check className="w-4 h-4" />I will attend
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setAttending(false)}
-                      className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-lg border text-xs font-medium cursor-pointer ${
-                        !attending
-                          ? "border-[#7a4b2e] bg-[#fbf5ee] text-[#5c3923]"
-                          : "border-gray-200 text-gray-600"
-                      }`}
-                    >
-                      <X className="w-4 h-4" />
-                      Sorry, I can&apos;t make it
-                    </button>
-                  </div>
-                </div>
-
-                {attending && (
-                  <div className="flex items-center justify-between pt-1">
-                    <div>
-                      <p className="text-xs font-medium text-gray-800">
-                        Number of guests (including you)
-                      </p>
-                      <p className="text-[11px] text-gray-400">Up to 2 people</p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setGuestCount((c) => Math.max(1, c - 1))
-                        }
-                        className="w-7 h-7 rounded border border-gray-300 flex items-center justify-center cursor-pointer"
-                      >
-                        <Minus className="w-3.5 h-3.5" />
-                      </button>
-                      <span className="text-sm font-medium">{guestCount}</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setGuestCount((c) => Math.min(2, c + 1))
-                        }
-                        className="w-7 h-7 rounded border border-gray-300 flex items-center justify-center cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">
-                    Message to the couple
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={rsvpNote}
-                    onChange={(e) => setRsvpNote(e.target.value)}
-                    placeholder="Leave a note (optional)"
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  className="w-full py-2.5 rounded-lg bg-[#7a4b2e] hover:bg-[#623a22] text-white text-xs font-semibold cursor-pointer"
-                >
-                  Confirm
-                </button>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Suggested Wishes Modal */}
-      {suggestionsOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-5 max-h-[82vh] overflow-y-auto shadow-2xl">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-base font-semibold text-gray-900">
-                Suggested wishes for you
-              </h3>
-              <button
-                type="button"
-                onClick={() => setSuggestionsOpen(false)}
-                aria-label="Close suggested wishes"
-                className="text-gray-400 hover:text-gray-700 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5 mb-2">
-              {RELATIONS.map((rel) => (
-                <button
-                  key={rel}
-                  type="button"
-                  onClick={() => setSelectedRelation(rel)}
-                  className={`px-3 py-1 rounded-full text-xs border cursor-pointer ${
-                    selectedRelation === rel
-                      ? "bg-[#7a4b2e] text-white border-[#7a4b2e]"
-                      : "bg-gray-50 text-gray-700 border-gray-200"
-                  }`}
-                >
-                  {rel}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex flex-wrap gap-1.5 mb-4">
-              {CATEGORIES.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`px-2.5 py-0.5 rounded text-[11px] border cursor-pointer ${
-                    selectedCategory === cat
-                      ? "bg-[#f2e5d7] text-[#5c3923] border-[#7a4b2e] font-medium"
-                      : "bg-white text-gray-500 border-gray-200"
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-
-            <div className="space-y-2.5">
-              {filteredWishes.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setWishText(item.text);
-                    setSuggestionsOpen(false);
-                  }}
-                  className="w-full text-left p-3 rounded-xl border border-gray-200 hover:border-[#7a4b2e] hover:bg-[#fbf5ee] text-xs sm:text-sm text-gray-700 cursor-pointer"
-                >
-                  {item.text}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* MODALS */}
+      <RsvpModal
+        isOpen={isRsvpOpen}
+        onClose={() => setIsRsvpOpen(false)}
+        defaultName={WEDDING_INFO.guestName}
+      />
+      <WishesModal
+        isOpen={isWishesModalOpen}
+        onClose={() => setIsWishesModalOpen(false)}
+        onSelectWish={(text) => setWishText(text)}
+      />
     </div>
   );
 }
